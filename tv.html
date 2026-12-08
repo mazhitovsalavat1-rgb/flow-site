@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Flow — TV menu</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor: none; }
+  img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;
+        opacity: 0; transition: opacity .8s ease; }
+  img.on { opacity: 1; }
+  #hint { position: fixed; bottom: 8px; right: 12px; color: #555; font: 12px sans-serif; }
+</style>
+</head>
+<body>
+<div id="hint"></div>
+<script>
+  // tv.html?s=1        — показывать только экран 1 (трава)
+  // tv.html?s=2        — только экран 2 (еда / хэш)
+  // tv.html?s=1,2,3    — по очереди, каждые ?t= секунд (по умолчанию 15)
+  // tv.html?s=1,3,2,qr — плюс экран с QR на отзывы Google
+  // 4 — экран алкоголя (menu-4.jpg)
+  // fz — экран Fuzzies; в любой ротации из 2+ экранов он добавляется сам после экрана 1
+  // Картинки берутся с сайта (menu-1.jpg …) и перечитываются каждые 5 минут.
+  const q = new URLSearchParams(location.search);
+  const screens = (q.get('s') || '1,2,3').split(',').map(s => s.trim()).filter(Boolean);
+  if (screens.length > 1 && !screens.includes('fz')) { const k = screens.indexOf('1'); screens.splice(k >= 0 ? k + 1 : screens.length, 0, 'fz'); }
+  // планшет (ротация с QR): напитки (экран 3) не показываем — они и так на правом ТВ
+  if (screens.includes('qr')) { const j = screens.indexOf('3'); if (j >= 0) screens.splice(j, 1); }
+  // планшет (ротация с QR): экран 4 — алкоголь (Wine & Spirits), добавляется сам перед QR
+  if (screens.includes('qr') && !screens.includes('4')) { screens.splice(screens.indexOf('qr'), 0, '4'); }
+  const every = Math.max(5, +(q.get('t') || 15)) * 1000;
+  const imgs = screens.map(n => {
+    const im = document.createElement('img');
+    im.alt = 'Flow menu ' + n; im.dataset.n = n;
+    document.body.appendChild(im); return im;
+  });
+  function load() {
+    const v = Date.now();
+    imgs.forEach(im => {
+      const pre = new Image();
+      pre.onload = () => { im.src = pre.src; };
+      pre.src = (/^\d+$/.test(im.dataset.n) ? 'menu-' + im.dataset.n + '.jpg' : (im.dataset.n === 'qr' ? 'review-qr.jpg' : (im.dataset.n === 'fz' ? 'menu-fuzzies.jpg' : im.dataset.n))) + '?v=' + v;
+    });
+  }
+  let i = 0;
+  function show() { imgs.forEach((im, k) => im.classList.toggle('on', k === i)); i = (i + 1) % imgs.length; }
+  load(); show();
+  if (imgs.length > 1) setInterval(show, every);
+  setInterval(load, 5 * 60 * 1000);
+  // полная перезагрузка раз в сутки, чтобы браузер ТВ не «залипал»
+  setTimeout(() => location.reload(), 24 * 3600 * 1000);
+  // не давать экрану гаснуть (где поддерживается)
+  async function wake() { try { await navigator.wakeLock.request('screen'); } catch (e) {} }
+  wake(); document.addEventListener('visibilitychange', wake);
+  // клик / OK на пульте — полноэкранный режим
+  document.addEventListener('click', () => document.documentElement.requestFullscreen?.().catch(() => {}));
+</script>
+</body>
+</html>
